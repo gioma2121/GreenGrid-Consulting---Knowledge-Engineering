@@ -37,7 +37,7 @@ warnings.filterwarnings("ignore", category=RuntimeWarning)
 # ─────────────────────────────────────────────────────────────────────────────
 # 0.  PATHS  (all relative to script location)
 # ─────────────────────────────────────────────────────────────────────────────
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA_DIR = os.path.join(BASE_DIR, "data", "raw")
 
 BRP_PATH        = os.path.join(DATA_DIR, "brpgewaspercelen_definitief_2025.gpkg")
@@ -47,7 +47,7 @@ SOLAR_TIF       = os.path.join(DATA_DIR,
                     "Netherlands_GISdata_LTAy_AvgDailyTotals_GlobalSolarAtlas-v2_GEOTIFF",
                     "PVOUT.tif")
 NATURA_PATH     = os.path.join(DATA_DIR, "natura2000.gpkg")
-OUTPUT_PATH     = os.path.join(BASE_DIR, "greengrid_scores.gpkg")
+OUTPUT_PATH     = os.path.join(BASE_DIR, "data", "processed", "greengrid_scores.gpkg")
 
 TARGET_CRS      = "EPSG:28992"          # RD New – metric, Netherlands
 
@@ -421,7 +421,7 @@ print("="*65)
 print(f"\nOutput: {OUTPUT_PATH}")
 
 # ── Full GeoPackage export with all layers ────────────────────────────────
-full_gpkg_path = os.path.join(BASE_DIR, "greengrid_full.gpkg")
+full_gpkg_path = os.path.join(BASE_DIR, "data", "processed", "greengrid_full.gpkg")
 
 # Layer 1: Municipalities with scores (polygons)
 result.to_file(full_gpkg_path, layer="municipalities", driver="GPKG")

@@ -3,8 +3,8 @@ import geopandas as gpd
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-GPKG_PATH = os.path.join(BASE_DIR, "greengrid_full.gpkg")
+BASE_DIR  = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+GPKG_PATH = os.path.join(BASE_DIR, "data", "processed", "greengrid_full.gpkg")
 
 print("Loading layers ...")
 muni       = gpd.read_file(GPKG_PATH, layer="municipalities")

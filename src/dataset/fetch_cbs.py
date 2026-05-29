@@ -21,16 +21,14 @@ except ImportError:
     os.system("pip install rapidfuzz")
     from rapidfuzz import process, fuzz
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-GPKG_PATH = os.path.join(BASE_DIR, "greengrid_full.gpkg")
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+GPKG_PATH = os.path.join(BASE_DIR, "data", "processed", "greengrid_full.gpkg")
 CACHE_PATH = os.path.join(BASE_DIR, "data", "raw", "cbs_70072ned.csv")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # STEP 1 – Fetch full CBS table (no filter)
 # ─────────────────────────────────────────────────────────────────────────────
 import time
-
-CACHE_PATH = os.path.join(BASE_DIR, "data", "raw", "cbs_70072ned.csv")
 
 print("[1/3] Fetching CBS data ...")
 if os.path.exists(CACHE_PATH):

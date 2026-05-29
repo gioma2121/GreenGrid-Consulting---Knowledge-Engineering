@@ -229,7 +229,7 @@ def compute_nearest_grid(
 
 # ─── Schema application ───────────────────────────────────────────────────────
 def apply_schema(session) -> None:
-    schema_path = os.path.join(os.path.dirname(__file__), "schema.cypher")
+    schema_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "src", "other", "schema.cypher")
     if not os.path.exists(schema_path):
         log.warning("schema.cypher not found — run it manually in Neo4j Browser")
         return
@@ -571,7 +571,7 @@ def write_parcels(session, gpkg_path: str, muni: gpd.GeoDataFrame) -> None:
 # ─── Main ─────────────────────────────────────────────────────────────────────
 def main():
     parser = argparse.ArgumentParser(description="Load GreenGrid KG into Neo4j")
-    parser.add_argument("--gpkg",    default="greengrid_full.gpkg",
+    parser.add_argument("--gpkg",    default=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "data", "processed", "greengrid_full.gpkg"),
                         help="Path to greengrid_full.gpkg")
     parser.add_argument("--parcels", action="store_true",
                         help="Also load Tier 2 parcel nodes (1.29M rows)")

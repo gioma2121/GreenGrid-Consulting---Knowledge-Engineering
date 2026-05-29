@@ -24,7 +24,7 @@ dash.register_page(__name__, path="/analytics", name="📊 Analytics", order=1)
 
 # ─── Data ─────────────────────────────────────────────────────────────────────
 BASE_DIR  = os.path.dirname(os.path.abspath(__file__))
-GPKG_PATH = os.getenv("GPKG_PATH", os.path.join(BASE_DIR, "..", "..", "greengrid_full.gpkg"))
+GPKG_PATH = os.getenv("GPKG_PATH", os.path.join(BASE_DIR, "..", "..", "..", "data", "processed", "greengrid_full.gpkg"))
 
 gdf = gpd.read_file(GPKG_PATH, layer="municipalities")
 df  = pd.DataFrame(gdf.drop(columns="geometry"))

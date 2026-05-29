@@ -11,13 +11,13 @@ import plotly.express as px
 import geopandas as gpd
 import pandas as pd
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from backend.nl_cypher import ask
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from nl_cypher import ask
 
 dash.register_page(__name__, path="/", name="🗺️ Map", order=0)
 
 # ── Data ──────────────────────────────────────────────────────────────────────
-_GPKG  = os.getenv("GPKG_PATH", "greengrid_full.gpkg")
+_GPKG  = os.getenv("GPKG_PATH", os.path.join(os.path.dirname(__file__), "..", "..", "..", "data", "processed", "greengrid_full.gpkg"))
 _gdf   = gpd.read_file(_GPKG, layer="municipalities").to_crs(4326).reset_index(drop=True)
 _GJ    = json.loads(_gdf.to_json())
 _DF    = pd.DataFrame(_gdf.drop(columns="geometry"))

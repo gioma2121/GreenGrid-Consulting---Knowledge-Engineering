@@ -13,8 +13,8 @@ import geopandas as gpd
 from shapely.geometry import LineString
 from shapely.ops import unary_union
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-GPKG_PATH = os.path.join(BASE_DIR, "greengrid_full.gpkg")
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+GPKG_PATH = os.path.join(BASE_DIR, "data", "processed", "greengrid_full.gpkg")
 TARGET_CRS = "EPSG:28992"
 
 # ─────────────────────────────────────────────────────────────────────────────

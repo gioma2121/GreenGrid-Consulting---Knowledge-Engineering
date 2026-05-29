@@ -6,12 +6,11 @@ Uses simple queries (no complex COLLECT) and gemeente_naam as node IDs.
 pip install dash-cytoscape
 """
 
-import os, sys, logging
+import os, logging
 import dash
 from dash import html, dcc, callback, Input, Output, State
 import dash_bootstrap_components as dbc
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 log = logging.getLogger(__name__)
 
 try:

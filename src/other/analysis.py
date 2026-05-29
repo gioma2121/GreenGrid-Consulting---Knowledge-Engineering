@@ -1,12 +1,15 @@
+import os
 import geopandas as gpd
 import pandas as pd
-
-# List layers in the data
 import fiona
-print(fiona.listlayers("greengrid_full.gpkg"))
 
-# Load the main layer
-muni = gpd.read_file("greengrid_full.gpkg", layer="municipalities")
+_ROOT    = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_GPKG    = os.path.join(_ROOT, "data", "processed", "greengrid_full.gpkg")
+_FIGS    = os.path.join(_ROOT, "figs")
+
+print(fiona.listlayers(_GPKG))
+
+muni = gpd.read_file(_GPKG, layer="municipalities")
 
 # Structure and statistics
 print(muni.shape)
@@ -49,7 +52,7 @@ axes[2].set_title("Hybrid Score")
 axes[2].axis("off")
 
 plt.tight_layout()
-plt.savefig("fig/greengrid_scores_map.png", dpi=150)
+plt.savefig(os.path.join(_FIGS, "greengrid_scores_map.png"), dpi=150)
 plt.show()
 
 fig, ax = plt.subplots(figsize=(10, 10))
@@ -72,19 +75,19 @@ for level, color in conflict_colors.items():
 ax.set_title("Hybrid Score + Natura 2000 Conflict Levels", fontsize=14)
 ax.axis("off")
 ax.legend(loc="lower left")
-plt.savefig("fig/greengrid_conflicts_map.png", dpi=150)
+plt.savefig(os.path.join(_FIGS, "greengrid_conflicts_map.png"), dpi=150)
 plt.show()
 
 # Available parcels
-parcels = gpd.read_file("greengrid_full.gpkg", layer="parcels_available")
+parcels = gpd.read_file(_GPKG, layer="parcels_available")
 print(parcels.head())
 print(parcels["category"].value_counts())
 
 # Natura 2000
-natura = gpd.read_file("greengrid_full.gpkg", layer="natura2000")
+natura = gpd.read_file(_GPKG, layer="natura2000")
 print(f"Protected areas: {len(natura)}")
 print(natura.columns.tolist())
 
 # Land use per municipality
-crops = gpd.read_file("greengrid_full.gpkg", layer="crop_area_per_municipality")
+crops = gpd.read_file(_GPKG, layer="crop_area_per_municipality")
 print(crops.groupby("category")["total_area_ha"].sum().sort_values(ascending=False))
