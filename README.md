@@ -192,3 +192,111 @@ Predefined Cypher queries for the five core competency questions are in `compete
 │
 └── figs/                             # Output maps and visualisations
 ```
+
+
+
+
+## Competency Questions and Cypher Queries
+
+Five competency questions (CQs) were defined to validate that the knowledge graph answers the client's research questions. These are implemented in `competency_queries.cypher` and can be run live from the **Knowledge Graph** page or directly in [AuraDB Query](https://console.neo4j.io).
+
+---
+
+### CQ1 — Multi-constraint siting filter *(RQ3 core)*
+
+**Question:** Which municipalities have hybrid score > 0.6, no high Natura 2000 conflict, grid distance < 10 km, and population density < 500/km²?
+
+```cypher
+MATCH (m:Municipality)
+WHERE m.hybrid_score > 0.6
+  AND m.conflict_level IN ['none', 'low', 'medium']
+  AND m.grid_distance_km < 10
+  AND m.pop_density_km2 < 500
+RETURN m.gemeente_naam      AS municipality,
+       m.hybrid_score       AS hybrid_score,
+       m.conflict_level     AS conflict_level,
+       m.grid_distance_km   AS grid_dist_km,
+       m.available_land_ha  AS land_ha
+ORDER BY m.hybrid_score DESC;
+```
+
+---
+
+### CQ2 — Contiguous low-conflict clusters *(RQ3 cluster)*
+
+**Question:** Find chains of 3+ adjacent municipalities all with available land > 1,000 ha and conflict level ∈ {none, low}.
+
+```cypher
+MATCH path = (a:Municipality)-[:ADJACENT_TO*2..4]->(b:Municipality)
+WHERE ALL(m IN nodes(path) WHERE
+      m.available_land_ha > 1000
+  AND m.conflict_level IN ['none', 'low'])
+  AND length(path) >= 2
+RETURN [m IN nodes(path) | m.gemeente_naam] AS cluster,
+       length(path) + 1                      AS cluster_size,
+       reduce(ha = 0.0, m IN nodes(path) | ha + m.available_land_ha) AS total_ha
+ORDER BY total_ha DESC
+LIMIT 20;
+```
+
+---
+
+### CQ3 — Binding Natura 2000 constraints *(RQ2)*
+
+**Question:** Which Natura 2000 sites most often constrain the top-20 wind municipalities?
+
+```cypher
+MATCH (m:Municipality)-[:SUITABLE_FOR]->(e:EnergyTechnology {name: 'Wind'})
+WITH m ORDER BY m.wind_score DESC LIMIT 20
+MATCH (c:Conflict)-[:IS_ABOUT]->(m)
+MATCH (c)-[:WITH_SITE]->(n:Natura2000Site)
+RETURN n.site_name           AS natura_site,
+       count(m)              AS blocked_municipalities,
+       avg(c.overlap_pct)    AS avg_overlap_pct
+ORDER BY blocked_municipalities DESC;
+```
+
+---
+
+### CQ4 — Province-level conflict distribution *(RQ2 summary)*
+
+**Question:** What is the distribution of conflict levels per province?
+
+```cypher
+MATCH (m:Municipality)-[:BELONGS_TO_PROVINCE]->(p:Province)
+RETURN p.naam             AS province,
+       m.conflict_level   AS conflict_level,
+       count(m)           AS n_municipalities,
+       avg(m.hybrid_score) AS avg_hybrid_score
+ORDER BY p.naam, conflict_level;
+```
+
+---
+
+### CQ5 — Crop types in conflict-free municipalities *(RQ1, Tier 2)*
+
+**Question:** Which crop types dominate available land in conflict-free municipalities with high hybrid potential?
+
+> ⚠️ Requires Tier 2 parcel nodes (`python load_kg.py --parcels`).
+
+```cypher
+MATCH (m:Municipality)
+WHERE m.conflict_level = 'none' AND m.hybrid_score > 0.5
+MATCH (par:Parcel)-[:LOCATED_IN]->(m)
+MATCH (par)-[:HAS_CROP_TYPE]->(ct:CropType)
+RETURN m.gemeente_naam  AS municipality,
+       ct.name          AS crop_type,
+       count(par)       AS n_parcels,
+       sum(par.area_ha) AS total_ha
+ORDER BY municipality, total_ha DESC;
+```
+
+---
+
+### Try them live
+
+All five queries are pre-loaded in `competency_queries.cypher`. You can also paste them directly into the **Ask the Knowledge Graph** chat on the Map page using natural language — e.g.:
+
+- *"Which municipalities have hybrid score above 0.6, low conflict, and grid distance under 10 km?"*
+- *"Which Natura 2000 sites block the most wind municipalities?"*
+- *"Show conflict level distribution grouped by province"*
