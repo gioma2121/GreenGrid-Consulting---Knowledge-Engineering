@@ -27,16 +27,22 @@ ORDER BY m.hybrid_score DESC;
 // The NEAR_TO variant replaces ADJACENT_TO for cross-province clusters.
 
 // Version A — adjacency-based (same or neighbouring province)
-MATCH path = (a:Municipality)-[:ADJACENT_TO*2..4]->(b:Municipality)
-WHERE ALL(m IN nodes(path) WHERE
-      m.available_land_ha > 1000
-  AND m.conflict_level IN ['none', 'low'])
-  AND length(path) >= 2
-RETURN [m IN nodes(path) | m.gemeente_naam] AS cluster,
-       length(path) + 1                      AS cluster_size,
-       reduce(ha = 0.0, m IN nodes(path) | ha + m.available_land_ha) AS total_ha
+// Chains of 3 — explicit hops (variable-length paths with directed edges cause duplicates)
+MATCH (a:Municipality)-[:ADJACENT_TO]->(b:Municipality)-[:ADJACENT_TO]->(c:Municipality)
+WHERE a <> c
+  AND a.available_land_ha > 1000 AND a.conflict_level IN ['none', 'low']
+  AND b.available_land_ha > 1000 AND b.conflict_level IN ['none', 'low']
+  AND c.available_land_ha > 1000 AND c.conflict_level IN ['none', 'low']
+RETURN a.gemeente_naam AS muni_a,
+       b.gemeente_naam AS muni_b,
+       c.gemeente_naam AS muni_c,
+       round(a.available_land_ha + b.available_land_ha + c.available_land_ha, 0) AS total_ha
 ORDER BY total_ha DESC
 LIMIT 20;
+
+// Chains of 4 (extend if needed)
+// MATCH (a)-[:ADJACENT_TO]->(b)-[:ADJACENT_TO]->(c)-[:ADJACENT_TO]->(d:Municipality)
+// WHERE a<>c AND a<>d AND b<>d AND [same conditions on d] ...
 
 // Version B — Euclidean nearness (cross-province clusters)
 MATCH path = (a:Municipality)-[:NEAR_TO*2..3]->(b:Municipality)
@@ -68,18 +74,19 @@ RETURN n.site_name        AS natura2000_site,
 ORDER BY municipalities_blocked DESC;
 
 
-// ── CQ4: Province-level conflict distribution ────────────────
-// Tally conflict levels per province — useful for the report's
-// geographic analysis section.
+// ── CQ4: Conflict level distribution ─────────────────────────
+// NOTE: Province nodes were not loaded (source data had no province column).
+// Returning conflict distribution across all municipalities instead.
+// To add province grouping: run a spatial join with CBS provinciegrenzen and
+// reload with load_kg.py after adding a provincie_naam column to the gpkg.
 
-MATCH (m:Municipality)-[:BELONGS_TO_PROVINCE]->(p:Province)
-RETURN p.naam                                                AS province,
-       count(m)                                             AS total_municipalities,
-       sum(CASE WHEN m.conflict_level = 'none'   THEN 1 ELSE 0 END) AS none_count,
-       sum(CASE WHEN m.conflict_level = 'low'    THEN 1 ELSE 0 END) AS low_count,
-       sum(CASE WHEN m.conflict_level = 'medium' THEN 1 ELSE 0 END) AS medium_count,
-       sum(CASE WHEN m.conflict_level = 'high'   THEN 1 ELSE 0 END) AS high_count
-ORDER BY high_count DESC;
+MATCH (m:Municipality)
+RETURN m.conflict_level    AS conflict_level,
+       count(m)            AS n_municipalities,
+       avg(m.hybrid_score) AS avg_hybrid_score,
+       avg(m.wind_score)   AS avg_wind_score,
+       avg(m.grid_distance_km) AS avg_grid_km
+ORDER BY n_municipalities DESC;
 
 
 // ── CQ5: Dominant crop types in conflict-free municipalities ─

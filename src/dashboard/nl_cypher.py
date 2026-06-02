@@ -53,7 +53,7 @@ Node labels and key properties:
 - LandUseCategory    { name: "Arable" | "Permanent Grassland" | "Other Agricultural" }
 
 Relationships:
-- (Municipality)-[:ADJACENT_TO]->(Municipality)
+- (Municipality)-[:ADJACENT_TO]->(Municipality)   <- stored bidirectionally
 - (Municipality)-[:NEAR_TO {distance_km}]->(Municipality)
 - (Natura2000Site)-[:OVERLAPS_WITH {overlap_pct, overlap_ha}]->(Municipality)
 - (Municipality)-[:NEAREST_GRID_SEGMENT {distance_km}]->(GridSegment)
@@ -63,7 +63,14 @@ Relationships:
 - (Conflict)-[:HAS_LEVEL]->(ConflictLevel)
 - (CropType)-[:SUBCLASS_OF]->(LandUseCategory)
 
-Score ranges: 0.0–1.0. conflict_level thresholds: none=0-15%, low=15-40%, medium=40-70%, high>70%.
+Score ranges: 0.0-1.0. conflict_level thresholds: none=0-15%, low=15-40%, medium=40-70%, high>70%.
+
+IMPORTANT - data NOT available (never use in queries):
+- Municipality has NO province or provincie_naam property.
+- NO Province nodes and NO BELONGS_TO_PROVINCE relationships exist.
+- If asked about provinces, return conflict_level distribution only and mention province data is unavailable.
+- ADJACENT_TO is directed (both A->B and B->A stored). For chain queries use explicit hops:
+  (a)-[:ADJACENT_TO]->(b)-[:ADJACENT_TO]->(c) with a <> c. Never use variable-length *n..m for chains.
 """.strip()
 
 
@@ -94,6 +101,18 @@ ORDER BY municipalities_blocked DESC
 LIMIT 10"""
     },
     {
+        "question": "Find chains of 3 adjacent municipalities all with available land above 1000 ha and low conflict",
+        "cypher": """MATCH (a:Municipality)-[:ADJACENT_TO]->(b:Municipality)-[:ADJACENT_TO]->(c:Municipality)
+WHERE a <> c
+  AND a.available_land_ha > 1000 AND a.conflict_level IN ['none', 'low']
+  AND b.available_land_ha > 1000 AND b.conflict_level IN ['none', 'low']
+  AND c.available_land_ha > 1000 AND c.conflict_level IN ['none', 'low']
+RETURN a.gemeente_naam AS muni_a, b.gemeente_naam AS muni_b, c.gemeente_naam AS muni_c,
+       round(a.available_land_ha + b.available_land_ha + c.available_land_ha, 0) AS total_ha
+ORDER BY total_ha DESC
+LIMIT 20"""
+    },
+    {
         "question": "Find adjacent municipality pairs both with hybrid score above 0.5 and conflict-free",
         "cypher": """MATCH (a:Municipality)-[:ADJACENT_TO]->(b:Municipality)
 WHERE a.hybrid_score > 0.5 AND b.hybrid_score > 0.5
@@ -121,6 +140,16 @@ ORDER BY neighbour.hybrid_score DESC"""
 RETURN m.conflict_level AS conflict_level, count(m) AS count,
        avg(m.hybrid_score) AS avg_hybrid_score
 ORDER BY count DESC"""
+    },
+    {
+        "question": "Province-level conflict distribution",
+        "cypher": """// Province data not loaded - returning conflict distribution only
+MATCH (m:Municipality)
+RETURN m.conflict_level    AS conflict_level,
+       count(m)            AS n_municipalities,
+       avg(m.hybrid_score) AS avg_hybrid_score,
+       avg(m.wind_score)   AS avg_wind_score
+ORDER BY conflict_level"""
     },
     {
         "question": "Top solar municipalities with grid distance under 5km and population density under 300",

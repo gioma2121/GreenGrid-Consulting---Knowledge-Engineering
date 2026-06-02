@@ -260,7 +260,7 @@ ORDER BY blocked_municipalities DESC;
 
 ### CQ4 — Province-level conflict distribution *(RQ2 summary)*
 
-**Question:** What is the distribution of conflict levels per province?
+**Question:** What is the distribution of conflict levels per province? TO FIX
 
 ```cypher
 MATCH (m:Municipality)-[:BELONGS_TO_PROVINCE]->(p:Province)
@@ -299,4 +299,3 @@ All five queries are pre-loaded in `competency_queries.cypher`. You can also pas
 
 - *"Which municipalities have hybrid score above 0.6, low conflict, and grid distance under 10 km?"*
 - *"Which Natura 2000 sites block the most wind municipalities?"*
-- *"Show conflict level distribution grouped by province"*
