@@ -23,7 +23,7 @@ Raw data (GeoPackage / rasters / OSM)
         ↓
 greengrid_analysis.py   ← builds greengrid_full.gpkg (scores, parcels, natura2000)
 fetch_grid.py           ← adds OSM power line layer + grid_distance_km
-fetch_cbs.py            ← patches population density + provincie_naam from CBS/PDOK
+fetch_cbs.py            ← patches population density (CBS) + provincie_naam (BestuurlijkeGebieden)
         ↓
 greengrid_full.gpkg     ← single source of truth for all spatial data
         ↓
@@ -83,7 +83,7 @@ app.py (Dash)           ← interactive web dashboard
 | Natura 2000 boundaries | RIVM | `data/raw/natura2000.gpkg` |
 | Power grid lines | OpenStreetMap Overpass API | fetched by `fetch_grid.py` |
 | Population density | CBS Statline table 70072ned | fetched by `fetch_cbs.py` |
-| Province mapping | PDOK WFS gebiedsindelingen 2024 | fetched by `fetch_cbs.py` |
+| Province mapping | CBS BestuurlijkeGebieden 2025 (`ligt_in_provincie_naam`) | computed by `fetch_cbs.py` |
 
 ---
 
@@ -260,7 +260,7 @@ ORDER BY blocked_municipalities DESC;
 
 ### CQ4 — Province-level conflict distribution *(RQ2 summary)*
 
-**Question:** What is the distribution of conflict levels per province? TO FIX
+**Question:** What is the distribution of conflict levels per province?
 
 ```cypher
 MATCH (m:Municipality)-[:BELONGS_TO_PROVINCE]->(p:Province)

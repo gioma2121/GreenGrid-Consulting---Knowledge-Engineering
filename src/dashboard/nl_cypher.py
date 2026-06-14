@@ -51,6 +51,7 @@ Node labels and key properties:
 - EnergyTechnology   { name: "Wind" | "Solar" | "Hybrid" }
 - CropType           { code: "BL"|"GL"|"OV", name }
 - LandUseCategory    { name: "Arable" | "Permanent Grassland" | "Other Agricultural" }
+- Province           { naam (unique) }   <- 12 Dutch provinces
 
 Relationships:
 - (Municipality)-[:ADJACENT_TO]->(Municipality)   <- stored bidirectionally
@@ -62,15 +63,16 @@ Relationships:
 - (Conflict)-[:WITH_SITE]->(Natura2000Site)
 - (Conflict)-[:HAS_LEVEL]->(ConflictLevel)
 - (CropType)-[:SUBCLASS_OF]->(LandUseCategory)
+- (Municipality)-[:BELONGS_TO_PROVINCE]->(Province)   <- every municipality has exactly one
 
 Score ranges: 0.0-1.0. conflict_level thresholds: none=0-15%, low=15-40%, medium=40-70%, high>70%.
 
-IMPORTANT - data NOT available (never use in queries):
-- Municipality has NO province or provincie_naam property.
-- NO Province nodes and NO BELONGS_TO_PROVINCE relationships exist.
-- If asked about provinces, return conflict_level distribution only and mention province data is unavailable.
+IMPORTANT:
 - ADJACENT_TO is directed (both A->B and B->A stored). For chain queries use explicit hops:
   (a)-[:ADJACENT_TO]->(b)-[:ADJACENT_TO]->(c) with a <> c. Never use variable-length *n..m for chains.
+- For province-level questions, group via (Municipality)-[:BELONGS_TO_PROVINCE]->(Province) and
+  return p.naam. There are only 12 provinces, so "top N provinces" with N >= 12 means all of them —
+  just rank/order them rather than applying LIMIT.
 """.strip()
 
 
@@ -143,13 +145,21 @@ ORDER BY count DESC"""
     },
     {
         "question": "Province-level conflict distribution",
-        "cypher": """// Province data not loaded - returning conflict distribution only
-MATCH (m:Municipality)
-RETURN m.conflict_level    AS conflict_level,
+        "cypher": """MATCH (m:Municipality)-[:BELONGS_TO_PROVINCE]->(p:Province)
+RETURN p.naam              AS province,
+       m.conflict_level    AS conflict_level,
        count(m)            AS n_municipalities,
-       avg(m.hybrid_score) AS avg_hybrid_score,
-       avg(m.wind_score)   AS avg_wind_score
-ORDER BY conflict_level"""
+       avg(m.hybrid_score) AS avg_hybrid_score
+ORDER BY p.naam, conflict_level"""
+    },
+    {
+        "question": "Top provinces by wind potential",
+        "cypher": """MATCH (m:Municipality)-[:BELONGS_TO_PROVINCE]->(p:Province)
+RETURN p.naam               AS province,
+       avg(m.wind_score)    AS avg_wind_score,
+       avg(m.avg_wind_wpd)  AS avg_wind_wpd,
+       count(m)             AS n_municipalities
+ORDER BY avg_wind_score DESC"""
     },
     {
         "question": "Top solar municipalities with grid distance under 5km and population density under 300",

@@ -74,19 +74,15 @@ RETURN n.site_name        AS natura2000_site,
 ORDER BY municipalities_blocked DESC;
 
 
-// ── CQ4: Conflict level distribution ─────────────────────────
-// NOTE: Province nodes were not loaded (source data had no province column).
-// Returning conflict distribution across all municipalities instead.
-// To add province grouping: run a spatial join with CBS provinciegrenzen and
-// reload with load_kg.py after adding a provincie_naam column to the gpkg.
+// ── CQ4: Province-level conflict distribution ───────────────
+// What is the distribution of conflict levels per province?
 
-MATCH (m:Municipality)
-RETURN m.conflict_level    AS conflict_level,
-       count(m)            AS n_municipalities,
-       avg(m.hybrid_score) AS avg_hybrid_score,
-       avg(m.wind_score)   AS avg_wind_score,
-       avg(m.grid_distance_km) AS avg_grid_km
-ORDER BY n_municipalities DESC;
+MATCH (m:Municipality)-[:BELONGS_TO_PROVINCE]->(p:Province)
+RETURN p.naam             AS province,
+       m.conflict_level   AS conflict_level,
+       count(m)           AS n_municipalities,
+       avg(m.hybrid_score) AS avg_hybrid_score
+ORDER BY p.naam, conflict_level;
 
 
 // ── CQ5: Dominant crop types in conflict-free municipalities ─
