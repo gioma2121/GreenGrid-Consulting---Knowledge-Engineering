@@ -10,7 +10,8 @@ from src.dashboard.nl_cypher import ask
 
 dash.register_page(__name__, path="/", name="Map", order=0)
 
-_GPKG = os.getenv("GPKG_PATH", "greengrid_full.gpkg")
+_PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+_GPKG = os.getenv("GPKG_PATH") or os.path.join(_PROJECT_ROOT, "data", "processed", "greengrid_full.gpkg")
 _gdf  = gpd.read_file(_GPKG, layer="municipalities").to_crs(4326).reset_index(drop=True)
 _GJ   = json.loads(_gdf.to_json())
 _DF   = pd.DataFrame(_gdf.drop(columns="geometry"))
