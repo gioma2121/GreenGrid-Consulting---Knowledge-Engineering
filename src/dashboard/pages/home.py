@@ -2,6 +2,7 @@ import json, os, sys
 import dash
 from dash import html, dcc, callback, Input, Output, State, dash_table, ctx
 import plotly.express as px
+import plotly.graph_objects as go
 import geopandas as gpd
 import pandas as pd
 
@@ -16,6 +17,27 @@ _gdf  = gpd.read_file(_GPKG, layer="municipalities").to_crs(4326).reset_index(dr
 _GJ   = json.loads(_gdf.to_json())
 _DF   = pd.DataFrame(_gdf.drop(columns="geometry"))
 
+_BESTUURLIJK = os.path.join(_PROJECT_ROOT, "data", "raw", "BestuurlijkeGebieden_2025.gpkg")
+_prov_gdf = gpd.read_file(_BESTUURLIJK, layer="provinciegebied").to_crs(4326)
+
+def _build_prov_border_trace(prov_gdf):
+    lats, lons = [], []
+    for geom in prov_gdf.geometry:
+        polys = list(geom.geoms) if hasattr(geom, "geoms") else [geom]
+        for poly in polys:
+            ring = list(poly.exterior.coords)
+            lons.extend(c[0] for c in ring)
+            lats.extend(c[1] for c in ring)
+            lons.append(None)
+            lats.append(None)
+    return go.Scattermapbox(
+        lat=lats, lon=lons, mode="lines",
+        line=dict(width=2.5, color="black"),
+        hoverinfo="skip", showlegend=False,
+    )
+
+_PROV_BORDER_TRACE = _build_prov_border_trace(_prov_gdf)
+
 SCORE_OPTIONS = [
     {"label": "Hybrid score",        "value": "hybrid_score"},
     {"label": "Wind score",          "value": "wind_score"},
@@ -28,8 +50,15 @@ FONT = "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Helvetica Ne
 DRAWER_COLLAPSED = "48px"
 DRAWER_EXPANDED  = "380px"
 
-def _make_map(dff, color_col="hybrid_score"):
+def _make_map(dff, color_col="hybrid_score", show_borders=False):
     reverse = color_col == "grid_distance_km"
+    hover = {
+        "hybrid_score":":.3f","wind_score":":.3f","solar_score":":.3f",
+        "conflict_level":True,"grid_distance_km":":.2f","available_land_ha":":,.0f",
+        "pop_density_km2":":,.0f",
+    }
+    if "provincie_naam" in dff.columns:
+        hover["provincie_naam"] = True
     fig = px.choropleth_mapbox(
         dff, geojson=_GJ, locations=dff.index, color=color_col,
         color_continuous_scale="RdYlGn_r" if reverse else "RdYlGn",
@@ -37,10 +66,11 @@ def _make_map(dff, color_col="hybrid_score"):
         mapbox_style="open-street-map", zoom=6.4,
         center={"lat": 52.3, "lon": 5.3}, opacity=0.72,
         hover_name="gemeente_naam",
-        hover_data={"hybrid_score":":.3f","wind_score":":.3f","solar_score":":.3f",
-                    "conflict_level":True,"grid_distance_km":":.2f","available_land_ha":":,.0f"},
+        hover_data=hover,
         labels={color_col: color_col.replace("_"," ").title()},
     )
+    if show_borders:
+        fig.add_trace(_PROV_BORDER_TRACE)
     fig.update_layout(margin=dict(l=0,r=0,t=0,b=0),
         coloraxis_colorbar=dict(thickness=12,len=0.55,x=0.99,tickfont=dict(size=11,family=FONT)),
         paper_bgcolor="rgba(0,0,0,0)")
@@ -57,11 +87,18 @@ sidebar = html.Div([
     HR,
     html.Span("CONFLICT LEVEL", style=LBL),
     dcc.Checklist(id="map-conflict",
-        options=[{"label":html.Span(lv,style={"color":C_COLORS[lv],"fontWeight":"600",
+        options=[{"label":html.Span(lv,style={"color":"#1d1d1f","fontWeight":"600",
                   "fontSize":"13px","marginLeft":"5px","fontFamily":FONT}),"value":lv}
                  for lv in ["none","low","medium","high"]],
         value=["none","low","medium","high"],
         labelStyle={"display":"flex","alignItems":"center","marginBottom":"5px"}),
+    HR,
+    html.Span("PROVINCE BORDERS", style=LBL),
+    dcc.RadioItems(id="map-province-borders",
+        options=[{"label":html.Span("No", style={"fontSize":"13px","marginLeft":"5px","fontFamily":FONT}),"value":"no"},
+                 {"label":html.Span("Yes",style={"fontSize":"13px","marginLeft":"5px","fontFamily":FONT}),"value":"yes"}],
+        value="no", inline=True,
+        labelStyle={"display":"inline-flex","alignItems":"center","marginRight":"14px"}),
     HR,
     html.Span("MIN AVAILABLE LAND (HA)", style=LBL),
     dcc.Slider(id="map-land",min=0,max=40000,step=500,value=0,
@@ -134,9 +171,9 @@ layout = html.Div([
 @callback(
     Output("main-map","figure"), Output("map-count-badge","children"), Output("filters-store","data"),
     Input("map-color-col","value"), Input("map-conflict","value"), Input("map-land","value"),
-    Input("map-grid","value"), Input("map-pop","value"),
+    Input("map-grid","value"), Input("map-pop","value"), Input("map-province-borders","value"),
 )
-def update_map(color_col,conflicts,min_land,max_grid,max_pop):
+def update_map(color_col,conflicts,min_land,max_grid,max_pop,prov_borders):
     dff = _DF[_DF["conflict_level"].isin(conflicts) &
               (_DF["available_land_ha"]>=min_land) &
               (_DF["grid_distance_km"]<=max_grid) &
@@ -149,7 +186,7 @@ def update_map(color_col,conflicts,min_land,max_grid,max_pop):
         html.Span("municipalities",style={"fontSize":"11px","color":"#86868b","fontFamily":FONT}),
     ], style={"marginTop":"8px"})
     store={"conflict_levels":conflicts,"min_land_ha":min_land,"max_grid_km":max_grid,"max_pop_density":max_pop}
-    return _make_map(dff,color_col), badge, store
+    return _make_map(dff, color_col, show_borders=prov_borders=="yes"), badge, store
 
 @callback(
     Output("chat-is-open","data"),

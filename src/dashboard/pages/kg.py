@@ -76,6 +76,7 @@ def _load_subgraph(limit: int = 25):
                     "conflict_level":    r["conflict"] or "none",
                     "grid_distance_km":  round(r["grid_km"] or 0, 2),
                     "available_land_ha": round(r["land_ha"] or 0, 0),
+                    "pop_density_km2":   round(r["pop_den"] or 0, 1),
                 }})
             log.info("KG: loaded %d municipality nodes", len(muni_names))
 
@@ -156,6 +157,33 @@ def _load_subgraph(limit: int = 25):
                     "label":  str(r["score"]), "color": "#27ae60",
                 }})
 
+            # 6 & 7. Province nodes + BELONGS_TO_PROVINCE edges
+            # Build edges first; only add a Province node if it has ≥1 edge to a loaded municipality.
+            if muni_names:
+                res = session.run("""
+                    MATCH (m:Municipality)-[:BELONGS_TO_PROVINCE]->(p:Province)
+                    WHERE m.gemeente_naam IN $names
+                    RETURN m.gemeente_naam AS muni, p.naam AS prov
+                """, names=muni_names)
+                prov_with_edges = set()
+                prov_edges_buf = []
+                for r in res:
+                    prov_with_edges.add(r["prov"])
+                    prov_edges_buf.append({"data": {
+                        "id":     f"bp_{r['muni']}_{r['prov']}",
+                        "source": r["muni"], "target": f"prov_{r['prov']}",
+                        "label":  "province", "color": "#16a085",
+                    }})
+                for naam in prov_with_edges:
+                    nodes.append({"data": {
+                        "id":    f"prov_{naam}",
+                        "label": naam,
+                        "type":  "Province",
+                        "color": "#16a085",
+                    }})
+                edges.extend(prov_edges_buf)
+                log.info("KG: loaded %d province nodes (all with edges)", len(prov_with_edges))
+
     except Exception as exc:
         log.error("KG load failed: %s", exc)
     finally:
@@ -187,6 +215,15 @@ STYLESHEET = [
     }},
     {"selector": "node[type='EnergyTechnology']", "style": {
         "shape": "hexagon", "width": "36px", "height": "36px",
+    }},
+    {"selector": "node[type='Province']", "style": {
+        "shape": "round-rectangle", "width": "70px", "height": "30px",
+        "font-size": "9px", "font-weight": "bold",
+        "border-width": "2px", "border-color": "rgba(255,255,255,0.6)",
+    }},
+    {"selector": "edge[label='province']", "style": {
+        "width": 1, "opacity": 0.35, "line-style": "dashed",
+        "target-arrow-shape": "none",
     }},
     {"selector": "node:selected", "style": {
         "border-width": "3px", "border-color": "#1d1d1f",
@@ -296,7 +333,9 @@ def layout(**kwargs):
             html.Span("◆ Natura 2000", style={"fontSize": "11px", "color": "#8e44ad",
                                                "marginRight": "14px", "fontFamily": FONT}),
             html.Span("⬡ Energy tech", style={"fontSize": "11px", "color": "#2980b9",
-                                               "fontFamily": FONT}),
+                                               "marginRight": "14px", "fontFamily": FONT}),
+            html.Span("▬ Province", style={"fontSize": "11px", "color": "#16a085",
+                                            "fontFamily": FONT}),
         ], style={
             "padding": "8px 20px", "backgroundColor": "white",
             "borderTop": "1px solid #f0f0f0", "display": "flex", "alignItems": "center",

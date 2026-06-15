@@ -190,7 +190,7 @@ Now answer the user's question with a single Cypher query."""
 
 
 # ─── DeepSeek call ───────────────────────────────────────────────────────────
-def _generate_cypher(question: str, error_feedback: dict | None = None) -> str:
+def _generate_cypher(question: str, error_feedback = None) -> str:
     client = OpenAI(api_key=DEEPSEEK_KEY, base_url="https://api.deepseek.com")
     messages = [{"role": "system", "content": _build_system_prompt()}]
 
