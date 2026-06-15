@@ -44,6 +44,76 @@ BRAND_GREEN = "#1a6b3c"
 BRAND_DARK  = "#0d3320"
 ACCENT      = "#f0a500"
 
+# ─── Radar constants ──────────────────────────────────────────────────────────
+_land_min    = df["available_land_ha"].min()
+_land_max    = df["available_land_ha"].max()
+_grid_min    = df["grid_distance_km"].min()
+_grid_max    = df["grid_distance_km"].max()
+_density_min = df["pop_density_km2"].min()
+_density_max = df["pop_density_km2"].max()
+
+ALL_MUNI_OPTIONS = [{"label": n, "value": n} for n in sorted(df["gemeente_naam"].unique())]
+RADAR_CATS   = ["Wind", "Solar", "Land", "Grid Prox.", "Low Density", "Hybrid"]
+RADAR_COLORS = [
+    ("#16a34a", "rgba(22,163,74,0.22)"),
+    ("#2563eb", "rgba(37,99,235,0.22)"),
+    ("#ea580c", "rgba(234,88,12,0.22)"),
+    ("#7c3aed", "rgba(124,58,237,0.22)"),
+]
+
+# ─── Radar builder ────────────────────────────────────────────────────────────
+def _build_radar(muni_list):
+    fig = go.Figure()
+    active = [(i, m) for i, m in enumerate(muni_list) if m]
+    for i, muni in active:
+        rows = df[df["gemeente_naam"] == muni]
+        if rows.empty:
+            continue
+        row = rows.iloc[0]
+        land_n    = (row["available_land_ha"] - _land_min)    / max(_land_max    - _land_min,    1e-9)
+        grid_p    = 1 - (row["grid_distance_km"] - _grid_min) / max(_grid_max    - _grid_min,    1e-9)
+        density_n = 1 - (row["pop_density_km2"] - _density_min) / max(_density_max - _density_min, 1e-9)
+        vals = [row["wind_score"], row["solar_score"], land_n, grid_p, density_n, row["hybrid_score"]]
+        # explicitly close the polygon so no vertex is skipped
+        r_closed     = vals + [vals[0]]
+        theta_closed = RADAR_CATS + [RADAR_CATS[0]]
+        line_color, fill_color = RADAR_COLORS[i]
+        fig.add_trace(go.Scatterpolar(
+            r=r_closed, theta=theta_closed, fill="toself", name=muni,
+            line=dict(color=line_color, width=3),
+            fillcolor=fill_color,
+            hovertemplate="<b>%{fullData.name}</b><br>%{theta}: %{r:.2f}<extra></extra>",
+        ))
+    fig.update_layout(
+        polar=dict(
+            bgcolor="white",
+            radialaxis=dict(
+                visible=True, range=[0, 1],
+                tickvals=[0.25, 0.5, 0.75, 1.0],
+                ticktext=["0.25", "0.50", "0.75", "1.0"],
+                tickfont=dict(size=9, color="#999"),
+                gridcolor="#e8e8e8", linecolor="#d0d0d0",
+                showticklabels=True,
+            ),
+            angularaxis=dict(
+                gridcolor="#e8e8e8", linecolor="#d0d0d0",
+                tickfont=dict(size=13, color=BRAND_DARK, family="Segoe UI", weight="bold"),
+                rotation=90, direction="clockwise",
+            ),
+        ),
+        showlegend=True,
+        legend=dict(
+            orientation="h", y=-0.18, x=0.5, xanchor="center",
+            font=dict(size=12, family="Segoe UI"),
+            bgcolor="rgba(0,0,0,0)", itemsizing="constant",
+        ),
+        paper_bgcolor="white",
+        font_family="Segoe UI",
+        margin=dict(t=30, b=80, l=80, r=80),
+    )
+    return fig
+
+
 # ─── Table style ──────────────────────────────────────────────────────────────
 TABLE_STYLE = {
     "style_table": {"overflowX": "auto", "borderRadius": "8px",
@@ -260,7 +330,7 @@ def render_tab(tab, conflict, land, grid, density):
 
         return html.Div([
             html.Div([
-                html.Div([dcc.Graph(figure=fig_bar)],     style={"flex": "1.2"}),
+                html.Div([dcc.Graph(figure=fig_bar)],     style={"flex": "1"}),
                 html.Div([dcc.Graph(figure=fig_scatter)], style={"flex": "1"}),
             ], style={"display": "flex", "gap": "20px", "marginBottom": "24px"}),
             html.H3("Full Municipality Table — Solar Siting",
@@ -296,17 +366,44 @@ def render_tab(tab, conflict, land, grid, density):
         fig_wind.update_xaxes(showgrid=True, gridcolor="#f0f0f0", zeroline=False)
         fig_wind.update_yaxes(showgrid=True, gridcolor="#f0f0f0", zeroline=False)
 
-        conflict_counts = d.groupby("conflict_level").size().reset_index(name="count")
-        fig_dist = px.bar(
-            conflict_counts, x="conflict_level", y="count",
-            color="conflict_level", color_discrete_map=CONFLICT_COLORS,
-            labels={"conflict_level": "Conflict Level", "count": "Municipalities"},
-            title="Conflict Level Distribution",
+        d_tree = d.dropna(subset=["provincie_naam"]).copy()
+        fig_tree = px.treemap(
+            d_tree,
+            path=["provincie_naam", "gemeente_naam"],
+            values="available_land_ha",
+            color="wind_score",
+            color_continuous_scale=px.colors.sequential.Greens,
+            range_color=[0, 1],
+            custom_data=["conflict_level", "natura2000_overlap_pct", "wind_score", "available_land_ha"],
+            title="Wind Score by Province & Municipality — box size = available land",
         )
-        fig_dist.update_layout(plot_bgcolor="white", paper_bgcolor="white",
-            font_family="Segoe UI", title_font_size=14, title_font_color=BRAND_DARK,
-            showlegend=False, margin=dict(t=50, b=40, l=40, r=20))
-        fig_dist.update_yaxes(showgrid=True, gridcolor="#f0f0f0")
+        fig_tree.update_traces(
+            texttemplate="<b>%{label}</b>",
+            hovertemplate=(
+                "<b>%{label}</b><br>"
+                "Wind score: <b>%{customdata[2]:.3f}</b><br>"
+                "Available land: %{customdata[3]:,.0f} ha<br>"
+                "Natura 2000: %{customdata[1]:.1f}%<br>"
+                "Conflict: %{customdata[0]}"
+                "<extra></extra>"
+            ),
+            textfont=dict(family="Segoe UI", size=11),
+            marker_line_width=1.5,
+            marker_line_color="white",
+        )
+        fig_tree.update_layout(
+            paper_bgcolor="white",
+            font_family="Segoe UI",
+            title_font_size=14,
+            title_font_color=BRAND_DARK,
+            margin=dict(t=50, b=10, l=10, r=10),
+            coloraxis_colorbar=dict(
+                title="Wind<br>Score",
+                tickformat=".2f",
+                thickness=14,
+                len=0.7,
+            ),
+        )
 
         table_cols = ["gemeente_naam", "wind_score", "avg_wind_wpd",
                       "natura2000_overlap_pct", "conflict_level",
@@ -315,8 +412,9 @@ def render_tab(tab, conflict, land, grid, density):
 
         return html.Div([
             html.Div([
-                html.Div([dcc.Graph(figure=fig_wind)], style={"flex": "2"}),
-                html.Div([dcc.Graph(figure=fig_dist)], style={"flex": "1"}),
+                html.Div([dcc.Graph(figure=fig_wind)],  style={"flex": "1"}),
+                html.Div([dcc.Graph(figure=fig_tree,
+                                    style={"height": "480px"})], style={"flex": "1"}),
             ], style={"display": "flex", "gap": "20px", "marginBottom": "24px"}),
             html.H3("Full Municipality Table — Wind Suitability",
                     style={"fontSize": "14px", "fontWeight": "700",
@@ -330,29 +428,14 @@ def render_tab(tab, conflict, land, grid, density):
     # ── RQ3 Hybrid ───────────────────────────────────────────────────────────
     elif tab == "rq3":
         d_sorted = d.sort_values("hybrid_score", ascending=False)
-        top20 = d_sorted.head(20).copy()
-
-        fig_parallel = px.parallel_coordinates(
-            top20,
-            dimensions=["wind_score", "solar_score", "available_land_ha",
-                        "grid_distance_km", "pop_density_km2", "hybrid_score"],
-            color="hybrid_score",
-            color_continuous_scale=px.colors.sequential.Greens,
-            labels={"wind_score": "Wind Score", "solar_score": "Solar Score",
-                    "available_land_ha": "Avail. Land (ha)",
-                    "grid_distance_km": "Grid Dist. (km)",
-                    "pop_density_km2": "Pop. Density", "hybrid_score": "Hybrid Score"},
-            title="Top 20 Municipalities — Multi-dimensional Profile",
-        )
-        fig_parallel.update_layout(paper_bgcolor="white", font_family="Segoe UI",
-            title_font_size=14, title_font_color=BRAND_DARK,
-            margin=dict(t=60, b=40, l=60, r=60), coloraxis_colorbar_title="Hybrid")
+        top4 = d_sorted["gemeente_naam"].head(4).tolist()
+        while len(top4) < 4:
+            top4.append(None)
 
         fig_bubble = px.scatter(
             d_sorted, x="wind_score", y="solar_score",
-            color="hybrid_score", color_continuous_scale=px.colors.sequential.Greens,
+            color="conflict_level", color_discrete_map=CONFLICT_COLORS,
             size="available_land_ha", size_max=40,
-            symbol="conflict_level",
             hover_name="gemeente_naam",
             hover_data={"hybrid_score": ":.3f", "wind_score": ":.3f",
                         "solar_score": ":.3f", "available_land_ha": ":,.0f",
@@ -360,14 +443,55 @@ def render_tab(tab, conflict, land, grid, density):
                         "conflict_level": True},
             labels={"wind_score": "Wind Score", "solar_score": "Solar Score",
                     "hybrid_score": "Hybrid Score",
-                    "available_land_ha": "Available Land (ha)", "conflict_level": "Conflict"},
-            title="Wind vs. Solar Score — bubble=land, shape=conflict level",
+                    "available_land_ha": "Available Land (ha)", "conflict_level": "Conflict Level"},
+            title="Wind vs. Solar Score — bubble size = available land",
         )
         fig_bubble.update_layout(plot_bgcolor="white", paper_bgcolor="white",
             font_family="Segoe UI", title_font_size=14, title_font_color=BRAND_DARK,
+            legend_title_text="Conflict Level",
+            legend=dict(yanchor="top", y=0.99, xanchor="left", x=0.01,
+                        bgcolor="rgba(255,255,255,0.85)", bordercolor="#e0e0e0", borderwidth=1),
             margin=dict(t=50, b=40, l=40, r=20))
-        fig_bubble.update_xaxes(showgrid=True, gridcolor="#f0f0f0", zeroline=False)
-        fig_bubble.update_yaxes(showgrid=True, gridcolor="#f0f0f0", zeroline=False)
+        fig_bubble.update_xaxes(showgrid=True, gridcolor="#f0f0f0", zeroline=False, range=[-0.02, 1.05])
+        fig_bubble.update_yaxes(showgrid=True, gridcolor="#f0f0f0", zeroline=False, range=[-0.02, 1.05])
+
+        def _slot(slot_id, label, color, value):
+            return html.Div([
+                html.Label(label, style={
+                    "fontSize": "11px", "fontWeight": "700", "color": color,
+                    "textTransform": "uppercase", "letterSpacing": "0.06em",
+                    "marginBottom": "4px", "display": "block",
+                }),
+                dcc.Dropdown(
+                    id=slot_id, options=ALL_MUNI_OPTIONS, value=value,
+                    clearable=True, placeholder="Select municipality…",
+                    style={"fontSize": "12px"},
+                ),
+            ], style={
+                "flex": "1", "borderLeft": f"3px solid {color}",
+                "paddingLeft": "8px",
+            })
+
+        radar_panel = html.Div([
+            html.Div("Municipality Comparison", style={
+                "fontSize": "14px", "fontWeight": "700", "color": BRAND_DARK,
+                "marginBottom": "14px",
+            }),
+            html.Div([
+                _slot("rq3-muni-1", "A", RADAR_COLORS[0][0], top4[0]),
+                _slot("rq3-muni-2", "B", RADAR_COLORS[1][0], top4[1]),
+            ], style={"display": "flex", "gap": "12px", "marginBottom": "10px"}),
+            html.Div([
+                _slot("rq3-muni-3", "C", RADAR_COLORS[2][0], top4[2]),
+                _slot("rq3-muni-4", "D", RADAR_COLORS[3][0], top4[3]),
+            ], style={"display": "flex", "gap": "12px", "marginBottom": "12px"}),
+            dcc.Graph(id="rq3-radar", figure=_build_radar(top4),
+                      style={"height": "420px"}),
+        ], style={
+            "flex": "1.2", "background": "white", "borderRadius": "12px",
+            "padding": "18px 20px", "border": "1px solid #e0e0e0",
+            "boxShadow": "0 1px 4px rgba(0,0,0,0.06)",
+        })
 
         table_cols = ["gemeente_naam", "hybrid_score", "wind_score", "solar_score",
                       "available_land_ha", "grid_distance_km", "pop_density_km2", "conflict_level"]
@@ -375,8 +499,8 @@ def render_tab(tab, conflict, land, grid, density):
 
         return html.Div([
             html.Div([
-                html.Div([dcc.Graph(figure=fig_bubble)],   style={"flex": "1"}),
-                html.Div([dcc.Graph(figure=fig_parallel)], style={"flex": "1.2"}),
+                html.Div([dcc.Graph(figure=fig_bubble)], style={"flex": "1"}),
+                radar_panel,
             ], style={"display": "flex", "gap": "20px", "marginBottom": "24px"}),
             html.H3("Full Municipality Table — Hybrid Zones",
                     style={"fontSize": "14px", "fontWeight": "700",
@@ -386,3 +510,15 @@ def render_tab(tab, conflict, land, grid, density):
                 columns=[{"name": c.replace("_", " ").title(), "id": c} for c in table_cols],
                 **TABLE_STYLE, id="table-rq3"),
         ])
+
+
+@callback(
+    Output("rq3-radar", "figure"),
+    Input("rq3-muni-1", "value"),
+    Input("rq3-muni-2", "value"),
+    Input("rq3-muni-3", "value"),
+    Input("rq3-muni-4", "value"),
+    prevent_initial_call=True,
+)
+def update_radar(m1, m2, m3, m4):
+    return _build_radar([m1, m2, m3, m4])
